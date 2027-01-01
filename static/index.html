@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hisse Analiz</title>
+<style>
+:root{--bg:#f4f5f2;--kart:#fff;--yazi:#17211c;--soluk:#5d6a63;--cizgi:#dce1dc;--art:#0b7a4b;--eks:#b93a32;--vurgu:#24508f;--orta:#a86400}
+@media(prefers-color-scheme:dark){:root{--bg:#101513;--kart:#19201d;--yazi:#e9efeb;--soluk:#9aa8a0;--cizgi:#2c3632;--art:#4cc38a;--eks:#f0837a;--vurgu:#8db4ee;--orta:#e5ad55}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--yazi);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px 16px 40px}
+form{display:flex;gap:8px}input,button{font:inherit;border-radius:10px;border:1px solid var(--cizgi);min-height:46px}
+input{flex:1;min-width:0;padding:0 14px;background:var(--kart);color:var(--yazi);text-transform:uppercase}
+button{padding:0 16px;background:var(--kart);color:var(--yazi)}form button{background:var(--yazi);color:var(--bg);font-weight:600}
+#liste{display:flex;gap:8px;overflow-x:auto;padding:12px 0}#liste button{min-height:44px;flex:none;font-size:14px}
+section{background:var(--kart);border:1px solid var(--cizgi);border-radius:14px;padding:16px;margin-bottom:12px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 10px}.ust{display:flex;justify-content:space-between;gap:12px}
+.fiyat{font-size:26px;white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}.sag{text-align:right}
+.art{color:var(--art)}.eks{color:var(--eks)}.not{color:var(--soluk);font-size:14px;margin:8px 0 0}.uyari{color:var(--orta);font-weight:600}
+canvas{width:100%;height:250px;display:block}ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--cizgi)}li:first-child{border:0}
+li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}nav button[aria-current=true]{background:var(--yazi);color:var(--bg);font-weight:600}
+[hidden]{display:none!important}a{color:var(--vurgu)}li.dikey{display:block}.etiket{color:var(--orta);font-size:14px;font-weight:600}
+details{border-top:1px solid var(--cizgi)}summary{display:flex;justify-content:space-between;gap:12px;padding:12px 0;cursor:pointer;min-height:44px}summary b{white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:7px 0 7px 4px;white-space:nowrap;text-align:right;border-top:1px solid var(--cizgi)}th:first-child,td:first-child{text-align:left;padding-left:0}th{font-weight:500;color:var(--soluk);border:0}
+.genis{width:100%;background:var(--yazi);color:var(--bg);font-weight:600}.buyuk{font-size:18px;font-weight:700;margin:0 0 8px}.sirali{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;border:0;border-top:1px solid var(--cizgi);border-radius:0;padding:0}
+@media(max-width:300px){main{padding:8px 8px 40px}section{padding:12px 10px}nav button{padding:0 4px}}
+</style></head><body><main>
+<nav><button data-s="hisse" aria-current="true">Hisse</button><button data-s="piyasa">Piyasa</button><button data-s="test">Test</button></nav>
+<div id="hisse"><form id="f"><input id="kod" aria-label="Hisse kodu" placeholder="THYAO" maxlength="6" autocomplete="off"><button>Analiz et</button></form>
+<div id="liste"></div><div id="sonuc" aria-live="polite"></div><div id="haber"></div></div>
+<div id="piyasa" hidden></div><div id="test" hidden></div>
+</main><script>
+const $=s=>document.querySelector(s),sayi=x=>x==null?"–":x.toLocaleString("tr-TR",{maximumFractionDigits:2});
+const yuzde=x=>(x>0?"+":x<0?"−":"")+"%"+sayi(Math.abs(x)),renk=x=>x>0?"art":x<0?"eks":"";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const li=(a,v,c="")=>`<li><span>${a}</span><b class="${c}">${v}</b></li>`;
+const kutu=(b,i)=>`<section>${b?`<h2>${b}</h2>`:""}${i}</section>`;
+const tarih=z=>new Date(z*1000).toLocaleString("tr-TR",{dateStyle:"short",timeStyle:"short"});
+const kosul=l=>"<ul>"+l.map(m=>li(m.metin,m.olumlu==null?"Bilinmiyor":m.olumlu?"✓ Evet":"✗ Hayır",m.olumlu==null?"":m.olumlu?"art":"eks")).join("")+"</ul>";
+async function al(u,o){const r=await fetch(u,o),d=await r.json();if(!r.ok)throw Error(d.detail);return d}
+let mumlar=null,istek=0,sayac=null;
+document.querySelector("nav").onclick=e=>{if(e.target.dataset.s)sekme(e.target.dataset.s)};
+function sekme(s){for(const b of document.querySelectorAll("nav button")){b.setAttribute("aria-current",b.dataset.s==s);$("#"+b.dataset.s).hidden=b.dataset.s!=s}
+  if(s=="piyasa")piyasa();if(s=="test")testBak();if(s=="hisse")ciz()}
+$("#liste").innerHTML=["THYAO","GARAN","ASELS","BIMAS","EREGL","TUPRS"].map(k=>`<button type="button">${k}</button>`).join("");
+$("#liste").onclick=e=>{if(e.target.tagName=="BUTTON")ara(e.target.textContent)};
+$("#f").onsubmit=e=>{e.preventDefault();$("#kod").blur();if($("#kod").value.trim())ara($("#kod").value.trim())};
+async function ara(kod){
+  const no=++istek;$("#kod").value=kod;mumlar=null;$("#haber").innerHTML="";$("#sonuc").innerHTML=kutu("","Veri çekiliyor…");
+  try{const d=await al("/api/hisse/"+encodeURIComponent(kod));if(no!=istek)return;goster(d)}
+  catch(e){if(no==istek)$("#sonuc").innerHTML=kutu("","<b>Olmadı.</b> "+esc(e.message));return}
+  $("#haber").innerHTML=kutu("Haberler","Yükleniyor…");
+  const h=await haberler("/api/haber/"+encodeURIComponent(kod));if(no==istek)$("#haber").innerHTML=h;
+}
+async function haberler(u){
+  try{const h=await al(u);
+    return kutu("Haberler",(h.haberler.length?"<ul>"+h.haberler.map(m=>`<li class="dikey">${m.dikkat?'<span class="etiket">Önemli olabilir</span><br>':""}${m.url?`<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.baslik)}</a>`:esc(m.baslik)}<br><span class="not">${esc(m.kaynak)}, ${tarih(m.zaman)}</span></li>`).join("")+"</ul>":"<p>Son günlerde haber bulunamadı.</p>")
+    +(h.ulasilamayan.length?`<p class="uyari">Veri gelmeyen kaynak: ${h.ulasilamayan.join(", ")}</p>`:"")+'<p class="not">Haberler puana katılmaz. Karar vermeden önce kendin oku.</p>')}
+  catch(e){return kutu("Haberler","Haberler alınamadı.")}
+}
+function goster(d){
+  const b=d.backtest,s=d.seviye,g=d.giris;
+  let olc=`<p>Önce <b>Test</b> sekmesinden BIST 30 testini çalıştır. Sonra burada bu puanın geçmişte ne sıklıkla tuttuğunu görürsün.</p>`;
+  if(!d.piyasa_var)olc="<p>BIST 100 verisi alınamadı, puan piyasa etkisi olmadan hesaplandı. Test sonucuyla karşılaştırılamaz.</p>";
+  else if(d.olcum){const y=d.olcum.yeni,e=d.olcum.eski,k=(ad,x)=>x?`<tr><td>${ad}</td><td><b>%${sayi(x.yukselme)}</b></td><td>%${sayi(x.normal)}</td><td>%${sayi(x.endeksi_gecme)}</td></tr>`:`<tr><td>${ad}</td><td colspan="3">Örnek yok</td></tr>`;
+    olc=`<table><tr><th>Dönem</th><th>Yükseldi</th><th>Normal</th><th>Endeks</th></tr>${k("Son 1 yıl",y)+k("Öncesi",e)}</table><p class="not">BIST 30'da puan bu aralıktayken ${d.vade} işlem günü sonra fiyatın yükselme oranı. "Normal", puana bakmadan her gün alınsaydı çıkacak oran. İkisi yakınsa puan bir şey katmıyor demektir. "Endeks", BIST 100'den fazla kazandırma oranı.</p>`}
+  let bt="<p>Yeterli veri yok.</p>";
+  if(b){const f=b.strateji>b.al_bekle;
+    bt=`<p><b class="${f?"art":"eks"}">${f?"Strateji al-bekle'yi geçmiş.":"Strateji al-bekle'yi geçememiş."}</b></p><ul>`
+    +li("Strateji",yuzde(b.strateji),renk(b.strateji))+li("Alıp beklemek",yuzde(b.al_bekle),renk(b.al_bekle))
+    +li("En büyük düşüş, strateji",yuzde(b.strateji_dusus))+li("En büyük düşüş, bekleme",yuzde(b.al_bekle_dusus))
+    +li("İşlem sayısı",b.islem+(b.acik_islem?" (biri açık)":""))+li("Kazançlı işlem",b.kazanan==null?"–":"%"+b.kazanan)
+    +`</ul><p class="not">${b.baslangic} – ${b.bitis}. İşlem başına %0,2 maliyet dahil, enflasyon hariç. Geçmiş sonuç geleceği göstermez.</p>`}
+  const aile={};d.oylar.forEach(o=>(aile[o.aile]??=[]).push(o));
+  const gos=Object.entries(aile).map(([a,l])=>{const n=k=>l.filter(o=>o.oy==k).length;
+    return`<details><summary><span>${a}</span><b><span class="art">${n(1)} olumlu</span>, <span class="eks">${n(-1)} olumsuz</span></b></summary><ul>${l.map(o=>li(o.ad,o.oy>0?"Olumlu":o.oy<0?"Olumsuz":"Nötr",renk(o.oy))).join("")}</ul></details>`}).join("");
+  $("#sonuc").innerHTML=kutu("",`<div class="ust"><div><h1>${esc(d.kod)}</h1><div class="fiyat">${sayi(d.fiyat)} ₺</div><span class="${renk(d.degisim)}">${yuzde(d.degisim)}</span></div>
+  <div class="sag">Puan<div class="fiyat">${d.puan??"–"}</div>${d.durum}</div></div>
+  <p class="not">Puan ${d.puan_tarihi} kapanışına göre.${d.gun_acik?" Bugünün mumu tamamlanmadığı için puana katılmadı.":""} Kaynak: ${esc(d.veri.kaynak)}, ${tarih(d.veri.zaman)}. Fiyat gecikmeli olabilir.</p>${d.veri.eski?'<p class="uyari">Kaynaklara ulaşılamadı, eski veri gösteriliyor.</p>':""}`)
+  +(g?kutu("Giriş koşulları",`<p class="buyuk">${g.sonuc}</p>${kosul(g.maddeler)}<p class="not">Teknik bir kontrol listesidir, al ya da sat tavsiyesi değildir.</p>`):"")
+  +kutu("Bu puan geçmişte ne kadar tutmuş?",olc)
+  +kutu("Son 120 gün",`<canvas role="img" aria-label="Mum grafik"></canvas><p class="not"><span style="color:var(--vurgu)">━</span> 20 günlük &nbsp; <span style="color:var(--orta)">━</span> 50 günlük ortalama</p>`)
+  +kutu(`Göstergeler (${d.oylar.length})`,gos+'<p class="not">Dokununca açılır. Puan, yükselme olasılığı değildir.</p>')
+  +kutu("Seviyeler","<ul>"+li("RSI (14)",sayi(s.rsi))+li("ADX, trend gücü",sayi(s.adx))+li("Yakın destek",sayi(s.destek))+li("Yakın direnç",sayi(s.direnc))+li("Günlük normal hareket","%"+sayi(s.atr_yuzde))+"</ul>")
+  +kutu("Bu hissede sinyale uysaydın",bt);
+  mumlar=d.mumlar;ciz()
+}
+async function piyasa(){
+  $("#piyasa").innerHTML=kutu("","Yükleniyor…");let h;
+  try{const p=await al("/api/piyasa");h=kutu("Genel piyasa",`<p class="buyuk">${p.durum}</p>${kosul(p.maddeler)}<ul>${li("BIST 100",sayi(p.endeks))+li("Son 20 gün",yuzde(p.gun20),renk(p.gun20))}</ul><p class="not">${p.tarih} kapanışına göre. Yalnızca endeksin teknik görünümüdür.</p>`)}
+  catch(e){h=kutu("Genel piyasa",esc(e.message))}
+  $("#piyasa").innerHTML=h+await haberler("/api/haber")
+}
+async function testBak(basla){
+  clearTimeout(sayac);let t;try{t=await al("/api/test",basla?{method:"POST"}:{})}catch(e){$("#test").innerHTML=kutu("",esc(e.message));return}
+  const dugme=y=>`<button class="genis" onclick="testBak(true)">${y}</button>`,r=t.sonuc;
+  if(t.durum=="calisiyor"){$("#test").innerHTML=kutu("BIST 30 testi",`<p>${t.biten<t.toplam?`Veri çekiliyor: ${t.biten} / ${t.toplam}`:"Hesaplanıyor…"}</p><p class="not">Bir iki dakika sürebilir.</p>`);sayac=setTimeout(testBak,1500);return}
+  if(t.durum=="hata"){$("#test").innerHTML=kutu("BIST 30 testi",`<p><b>Olmadı.</b> ${esc(t.hata)}</p>`+dugme("Tekrar dene"));return}
+  if(!r){$("#test").innerHTML=kutu("BIST 30 testi","<p>Puanın BIST 30 hisselerinde son 5 yılda ne kadar tuttuğunu ölçer. %70 hedefine ulaşıp ulaşmadığını buradan görürsün.</p>"+dugme("Testi başlat"));return}
+  const tab=l=>`<table><tr><th>Puan</th><th>Yükseldi</th><th>Normal</th><th>Endeks</th><th>Adet</th></tr>${l.map(x=>`<tr><td>${x.aralik}</td><td><b>%${sayi(x.yukselme)}</b></td><td>%${sayi(x.normal)}</td><td>%${sayi(x.endeksi_gecme)}</td><td>${x.donem}</td></tr>`).join("")}</table>`;
+  $("#test").innerHTML=kutu("BIST 30 testi",`<p class="buyuk ${r.hedef_tuttu?"art":"eks"}">%${r.hedef} hedefi ${r.hedef_tuttu?"tuttu":"tutmadı"}</p><p>${r.hisse} hisse, ${r.vade} işlem günü sonrası. Strateji ${r.bekle_toplam} hissenin ${r.bekle_gecen} tanesinde al-bekle'yi geçti.</p>`)
+  +kutu("Son 1 yıl",tab(r.yeni))+kutu("Öncesi",tab(r.eski)+`<p class="not">Hedefin tutması için 65 üstü puanlarda iki dönemde de yükselme %${r.hedef} veya üstü olmalı ve "normal" oranı en az 5 puan geçmeli. "Endeks", BIST 100'den fazla kazandırma oranı. "Adet", kabaca birbirinden bağımsız ölçüm sayısıdır, azsa sonuç tesadüf olabilir.</p><p class="not">Test, bugünkü BIST 30 hisseleriyle yapıldı. Endeksten düşenler listede olmadığı için sonuç olduğundan iyi görünebilir.${r.liste=="yedek"?" Güncel liste alınamadı, yedek liste kullanıldı.":""}${r.eksik.length?" Verisi alınamayan: "+esc(r.eksik.join(", "))+".":""}</p>`)
+  +kutu("Bugünkü puanlar",r.siralama.map(x=>`<button class="sirali" onclick="sekme('hisse');ara('${esc(x.kod)}')"><span>${esc(x.kod)}</span><b>${x.puan} ${x.durum}</b></button>`).join("")+'<p class="not">Bu bir alım listesi değildir.</p>')
+  +dugme("Testi yenile")
+}
+function ciz(){
+  const c=$("canvas");if(!c||!mumlar)return;
+  const o=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight,g=c.getContext("2d"),s=getComputedStyle(document.documentElement),r=n=>s.getPropertyValue(n).trim();
+  c.width=W*o;c.height=H*o;g.scale(o,o);
+  const hep=mumlar.flatMap(m=>[m.h,m.l,m.s20,m.s50]).filter(x=>x!=null),mn=Math.min(...hep),mx=Math.max(...hep),sag=54,a=(W-sag)/mumlar.length;
+  const y=v=>10+(H-20)*(1-(v-mn)/((mx-mn)||1)),x=i=>a*(i+.5);
+  g.font="12px system-ui";g.textBaseline="middle";
+  for(let i=0;i<5;i++){const v=mn+(mx-mn)*i/4;g.strokeStyle=r("--cizgi");g.beginPath();g.moveTo(0,y(v));g.lineTo(W-sag,y(v));g.stroke();g.fillStyle=r("--soluk");g.fillText(sayi(+v.toFixed(v<100?2:0)),W-sag+5,y(v))}
+  mumlar.forEach((m,i)=>{g.fillStyle=g.strokeStyle=r(m.c>=m.o?"--art":"--eks");g.beginPath();g.moveTo(x(i),y(m.h));g.lineTo(x(i),y(m.l));g.stroke();g.fillRect(x(i)-a*.35,y(Math.max(m.o,m.c)),a*.7,Math.max(1,Math.abs(y(m.o)-y(m.c))))});
+  for(const[k,n]of[["s20","--vurgu"],["s50","--orta"]]){g.strokeStyle=r(n);g.lineWidth=2;g.beginPath();let b=0;mumlar.forEach((m,i)=>{if(m[k]==null)return;b++?g.lineTo(x(i),y(m[k])):g.moveTo(x(i),y(m[k]))});g.stroke()}
+}
+addEventListener("resize",ciz);matchMedia("(prefers-color-scheme:dark)").addEventListener("change",ciz);
+</script></body></html>
